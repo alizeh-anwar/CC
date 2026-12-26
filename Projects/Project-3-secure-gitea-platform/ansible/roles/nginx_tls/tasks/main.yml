@@ -1,0 +1,52 @@
+---
+- name: Install Nginx, UFW, and OpenSSL
+  apt:
+    name: [nginx, ufw, openssl]
+    state: present
+    update_cache: yes
+
+- name: Create SSL directory
+  file:
+    path: /etc/nginx/ssl
+    state: directory
+    mode: '0755'
+
+- name: Generate self-signed SSL certificate
+  command: >
+    openssl req -x509 -nodes -days 365 -newkey rsa:2048
+    -keyout /etc/nginx/ssl/gitea.key
+    -out /etc/nginx/ssl/gitea.crt
+    -subj "/C=PK/ST=Punjab/L=Rawalpindi/O=FJWU/OU=SE/CN={{ ansible_host }}"
+  args:
+    creates: /etc/nginx/ssl/gitea.crt
+
+- name: Deploy Nginx config for Gitea
+  template:
+    src: gitea.conf.j2
+    dest: /etc/nginx/sites-available/gitea
+  notify: Reload Nginx
+
+- name: Enable Gitea Nginx site
+  file:
+    src: /etc/nginx/sites-available/gitea
+    dest: /etc/nginx/sites-enabled/gitea
+    state: link
+  notify: Reload Nginx
+
+- name: Remove default Nginx site
+  file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload Nginx
+
+- name: Configure UFW rules
+  ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: ['22', '80', '443']
+
+- name: Enable UFW firewall
+  ufw:
+    state: enabled
+    policy: deny
