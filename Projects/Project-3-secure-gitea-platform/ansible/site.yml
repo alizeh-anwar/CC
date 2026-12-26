@@ -10,3 +10,4 @@
       ansible.builtin.setup:
   roles:
     - docker
+    - gitea

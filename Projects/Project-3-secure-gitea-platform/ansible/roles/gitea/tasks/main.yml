@@ -1,0 +1,17 @@
+---
+- name: Create Gitea deployment directory
+  ansible.builtin.file:
+    path: /opt/gitea
+    state: directory
+    mode: "0755"
+
+- name: Copy Docker Compose file for Gitea
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../compose/docker-compose.yml"
+    dest: /opt/gitea/docker-compose.yml
+    mode: "0644"
+
+- name: Start Gitea stack with Docker Compose
+  community.docker.docker_compose_v2:
+    project_src: /opt/gitea
+    state: present
