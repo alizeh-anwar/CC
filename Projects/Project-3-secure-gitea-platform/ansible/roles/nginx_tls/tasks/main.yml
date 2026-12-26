@@ -39,12 +39,31 @@
     state: absent
   notify: Reload Nginx
 
-- name: Configure UFW rules
+- name: Check that the admin IP is set
+  assert:
+    that: lookup('env', 'TF_VAR_admin_cidr') | length > 0
+    fail_msg: "Set TF_VAR_admin_cidr first"
+
+- name: Allow SSH only from the admin IP
+  ufw:
+    rule: allow
+    port: '22'
+    proto: tcp
+    from_ip: "{{ lookup('env', 'TF_VAR_admin_cidr') }}"
+
+- name: Remove the open-to-all SSH rule
+  ufw:
+    rule: allow
+    port: '22'
+    proto: tcp
+    delete: true
+
+- name: Allow HTTP and HTTPS
   ufw:
     rule: allow
     port: "{{ item }}"
     proto: tcp
-  loop: ['22', '80', '443']
+  loop: ['80', '443']
 
 - name: Enable UFW firewall
   ufw:

@@ -3,15 +3,50 @@
   ansible.builtin.file:
     path: /opt/gitea
     state: directory
-    mode: "0755"
+    mode: "0750"
 
-- name: Copy Docker Compose file for Gitea
+- name: Copy Docker Compose file
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../compose/docker-compose.yml"
     dest: /opt/gitea/docker-compose.yml
     mode: "0644"
 
-- name: Start Gitea stack with Docker Compose
+- name: Generate secrets on the server (only once)
+  ansible.builtin.shell: |
+    umask 077
+    for key in GITEA_DB_PASSWORD GITEA_SECRET_KEY GITEA_ADMIN_PASSWORD; do
+      echo "$key=$(openssl rand -hex 24)"
+    done > /opt/gitea/.env
+  args:
+    creates: /opt/gitea/.env
+
+- name: Set Gitea public URL
+  ansible.builtin.lineinfile:
+    path: /opt/gitea/.env
+    regexp: "^GITEA_ROOT_URL="
+    line: "GITEA_ROOT_URL=https://{{ ansible_host }}/"
+
+- name: Start Gitea stack
   community.docker.docker_compose_v2:
     project_src: /opt/gitea
     state: present
+
+- name: Wait until Gitea is healthy
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/healthz
+  register: health
+  until: health.status == 200
+  retries: 30
+  delay: 5
+
+- name: Create admin user if missing
+  ansible.builtin.shell: |
+    set -e
+    . /opt/gitea/.env
+    if docker exec -u git gitea gitea admin user list | grep -qw gitadmin; then exit 0; fi
+    docker exec -u git gitea gitea admin user create --admin --username gitadmin \
+      --password "$GITEA_ADMIN_PASSWORD" --email gitadmin@example.com \
+      --must-change-password=false
+    echo CREATED
+  register: admin
+  changed_when: "'CREATED' in admin.stdout"
