@@ -1,0 +1,25 @@
+---
+- name: Install AWS CLI
+  command: snap install aws-cli --classic
+  args:
+    creates: /snap/bin/aws
+
+- name: Save backup bucket name
+  copy:
+    dest: /etc/gitea-backup.conf
+    content: "BUCKET={{ lookup('pipe', 'terraform -chdir=' + playbook_dir + '/../terraform output -raw bucket_name') }}\n"
+    mode: "0600"
+
+- name: Install backup and restore scripts
+  copy:
+    src: "{{ playbook_dir }}/../scripts/{{ item }}"
+    dest: "/usr/local/sbin/{{ item }}"
+    mode: "0750"
+  loop: [backup-gitea.sh, restore-gitea.sh]
+
+- name: Schedule daily backup at 2 AM
+  cron:
+    name: gitea-backup
+    minute: "0"
+    hour: "2"
+    job: /usr/local/sbin/backup-gitea.sh >/dev/null 2>&1
